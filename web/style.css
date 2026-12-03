@@ -297,3 +297,18 @@ details form {
 html[lang="te"] #role[data-mode="demo"]::before {
   content: "నమూనా · ";
 }
+
+.planner-nav { display: flex; gap: .75rem; margin-bottom: 2rem; flex-wrap: wrap; border-bottom: 2px solid currentColor; }
+.planner-nav button { background: transparent; color: inherit; border-radius: 0; }
+.planner-nav [aria-current] { font-weight: bold; border-bottom: 4px solid currentColor; }
+#app > .panel { border: 0; box-shadow: none; padding-inline: 0; }
+.agenda-day { display: grid; grid-template-columns: 9rem 1fr; border-top: 1px solid currentColor; padding: .9rem 0; }
+.agenda-day h3 { margin: 0; padding: .5rem; }
+.agenda-day ol { list-style: none; padding: 0; margin: 0; }
+.agenda-day li { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: 1rem; padding: .4rem .7rem; border-left: 4px solid currentColor; margin-bottom: .3rem; }
+.agenda-day li.tentative { border-left-style: dashed; }
+.agenda-day small { display: block; margin-top: .2rem; }
+.agenda-day time { font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .agenda-day { grid-template-columns: 1fr; }
+}

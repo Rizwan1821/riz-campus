@@ -9,3 +9,7 @@ The browser sends JSON to the loopback server. The server checks the session and
 ## Engineering trade-off
 
 This release supports one cohort and four fixed roles. It does not sync with a college ERP. Calendar export preferences select event types; importing the result into a calendar is manual. Push reminders, real authentication, submission-version retention and interactive offline editing are future work. No private academic records are included.
+
+## Operator interaction
+
+The browser separates Schedule, Study planner and Submissions. The planner response is merged into the day timeline as a temporary overlay. Topic or event edits in the same session invalidate that overlay. Calendar export reads the stored events.

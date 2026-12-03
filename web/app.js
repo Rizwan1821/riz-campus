@@ -14,40 +14,38 @@ import {
   attempt,
   download,
 } from "./client.js";
+let activeView = "calendar";
+let planned = null;
 const kinds = ["Class", "Exam", "Assignment", "Placement", "Notice"];
 async function render() {
   const s = await api("state");
   $("role").textContent = s.role;
-  const student = s.role.startsWith("student"),
-    byDay = new Map();
-  for (const e of s.events) {
-    const d = e.start.slice(0, 10);
-    if (!byDay.has(d)) byDay.set(d, []);
-    byDay.get(d).push(e);
+  const student = s.role.startsWith("student");
+  if (!student && activeView === "study") activeView = "calendar";
+  const byDay = new Map();
+  for (const entry of [
+    ...s.events,
+    ...(planned?.blocks.map((block) => ({ ...block, kind: "Study", tentative: true })) ?? []),
+  ]) {
+    const day = entry.start.slice(0, 10);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(entry);
   }
   const agenda = section(
     "Cohort agenda · India time",
     byDay.size
-      ? [...byDay].map(([day, events]) =>
-          el(
-            "article",
-            { class: "day" },
-            el("h3", {}, day),
-            events.map((e) =>
-              el(
-                "div",
-                { class: "row" },
-                el("b", {}, e.start.slice(11) + "  " + e.title),
-                el(
-                  "p",
-                  {},
-                  el("span", { class: "tag" }, e.kind),
-                  e.scope === "cohort" ? "  Cohort" : "  Private backlog",
-                ),
-              ),
-            ),
-          ),
-        )
+      ? [...byDay.keys()].sort().map((day) =>
+          el("article", { class: "agenda-day" },
+            el("h3", {}, new Intl.DateTimeFormat("en-IN", {
+              weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+            }).format(new Date(day + "T00:00:00Z"))),
+            el("ol", {}, byDay.get(day).sort((a, b) => a.start.localeCompare(b.start)).map((entry) =>
+              el("li", { class: entry.tentative ? "tentative" : null },
+                el("time", { datetime: entry.start }, entry.start.slice(11, 16)),
+                el("div", {}, el("strong", {}, entry.title),
+                  el("small", {}, entry.tentative ? "Proposed study · 30 min"
+                    : entry.kind + (entry.scope === "cohort" ? " · Cohort" : " · Private backlog"))))),
+            )))
       : empty("No scheduled events."),
   );
   const add = el(
@@ -80,11 +78,15 @@ async function render() {
       ],
       async (b) => {
         await api("event", b);
+        planned = null;
         await render();
       },
     ),
   );
-  const plan = el("div", {});
+  const plan = el("div", { "aria-live": "polite" },
+    planned ? el("p", {}, planned.blocks.length + " half-hour blocks placed.") : null,
+    planned?.unplaced.map((topic) => el("p", {},
+      topic.title + " · " + topic.remaining + " blocks could not fit")));
   const study = student
     ? section(
         "Study plan",
@@ -98,6 +100,7 @@ async function render() {
               ? el("span", { class: "tag" }, "Completed")
               : button("Mark complete", async () => {
                   await api("complete", { id: t.id });
+                  planned = null;
                   await render();
                 }),
           ),
@@ -111,18 +114,12 @@ async function render() {
             ),
           ],
           async (b) => {
-            const p = await api("plan", b);
-            plan.replaceChildren(
-              ...p.blocks.map((x) =>
-                el("p", {}, x.start.replace("T", " ") + " · " + x.title),
-              ),
-              ...p.unplaced.map((x) =>
-                empty(x.title + " · " + x.remaining + " blocks could not fit"),
-              ),
-              !p.blocks.length && !p.unplaced.length
-                ? empty("No pending topics.")
-                : el("span", {}),
-            );
+            planned = await api("plan", b);
+            activeView = "calendar";
+            await render();
+            $("view-title").focus();
+            notify(planned.blocks.length + " proposed study blocks. "
+              + planned.unplaced.length + " topics need more time.");
           },
         ),
         plan,
@@ -142,6 +139,7 @@ async function render() {
             ],
             async (b) => {
               await api("topic", b);
+              planned = null;
               await render();
             },
           ),
@@ -214,20 +212,28 @@ async function render() {
       },
     ),
   );
-  $("app").replaceChildren(
-    el(
-      "nav",
-      {},
+  const views = [
+    ["calendar", "Schedule", [agenda, add, settings,
       button("Export my calendar (.ics)", async () =>
-        download("my-campus.ics", (await api("ics")).ics, "text/calendar"),
-      ),
-    ),
-    el(
-      "div",
-      { class: "grid" },
-      el("div", {}, agenda, add),
-      el("div", {}, study, submissions, settings),
-    ),
+        download("my-campus.ics", (await api("ics")).ics, "text/calendar"))]],
+    ...(student ? [["study", "Study planner", study]] : []),
+    ["submissions", "Submissions", submissions],
+  ];
+  const [, title, content] = views.find(([key]) => key === activeView);
+  $("app").replaceChildren(
+    el("nav", { class: "planner-nav", "aria-label": "Planner views" },
+      views.map(([key, label]) => {
+        const control = button(label, async () => {
+          activeView = key;
+          await render();
+          $("view-title").focus();
+        });
+        if (key === activeView) control.setAttribute("aria-current", "true");
+        return control;
+      })),
+    el("h2", { id: "view-title", tabindex: "-1" }, title),
+    activeView === "calendar" && planned ? plan : null,
+    ...[content].flat(),
   );
 }
 attempt(render);
