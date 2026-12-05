@@ -1,0 +1,40 @@
+name: Publish riz-campus-archive-v1
+on:
+  push:
+    branches: ['release/riz-campus-archive-v1']
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'Rizwan1821/riz-campus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify source revision and publish source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: 064d37d7822125d4565c208fccff7be01af320c4
+          TAG: riz-campus-archive-v1
+          TITLE: "RIZ Campus source archive"
+          NOTES: |
+            Academic study planner and cohort time slots. Four regression tests passed.
+            
+            The tag and archive/riz-campus branch point to 064d37d7822125d4565c208fccff7be01af320c4. To recover the source, check out the tag in a separate clone and follow its README. Back up private application data separately.
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref_sha() {
+            gh api "repos/$GH_REPO/git/ref/$1" --jq .object.sha
+          }
+          test "$(ref_sha heads/main)" = "$REVISION"
+          test "$(ref_sha heads/archive/riz-campus)" = "$REVISION"
+          if ! ref_sha "tags/$TAG" >/dev/null 2>&1; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$REVISION" --silent
+          fi
+          test "$(ref_sha "tags/$TAG")" = "$REVISION"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --target "$REVISION" --prerelease --title "$TITLE" --notes "$NOTES"
+          fi
+          gh release view "$TAG" --json url,tagName,isDraft
