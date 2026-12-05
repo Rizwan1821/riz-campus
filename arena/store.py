@@ -1,4 +1,5 @@
 """Private Arena ledger. All write decisions run inside short immediate transactions."""
+
 import hashlib
 import hmac
 import json
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COURSES = {c["id"]: c for c in json.loads((ROOT / "catalog.json").read_text())}
 TTL = 900
 LIMIT = 12
-ACTIVE = ("queued", "ready", "closing")
+APP_ID = 0x52314131
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
@@ -53,11 +54,19 @@ def db(path, write=False):
 def initialize(path):
     path = Path(path)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with db(path) as c:
-        c.execute("COMMIT")
-        c.execute("PRAGMA journal_mode=WAL")
-        c.executescript(SCHEMA)
     with db(path, True) as c:
+        identity = c.execute("PRAGMA application_id").fetchone()[0]
+        tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        original = {"config", "users", "labs", "sessions", "logins", "completions", "audit"}
+        if identity not in (0, APP_ID) or (tables and tables != original):
+            raise Problem("Choose a separate Arena database. The existing schema is incompatible.")
+        if c.execute("PRAGMA user_version").fetchone()[0] > 1:
+            raise Problem("This database requires a newer Arena release.")
+        for statement in SCHEMA.split(";"):
+            if statement.strip():
+                c.execute(statement)
+        c.execute(f"PRAGMA application_id={APP_ID}")
+        c.execute("PRAGMA user_version=1")
         for name in ("cookie_key", "dummy_password"):
             if not c.execute("SELECT 1 FROM config WHERE key=?", (name,)).fetchone():
                 value = secrets.token_hex(32)
@@ -67,7 +76,11 @@ def initialize(path):
 
 
 def account(path, name, role, password):
-    if not re.fullmatch(r"[a-zA-Z0-9_.-]{2,48}", name) or role not in ("admin", "instructor", "student"):
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]{2,48}", name) or role not in (
+        "admin",
+        "instructor",
+        "student",
+    ):
         raise Problem("Use a valid account name and role.")
     if not 12 <= len(password) <= 256:
         raise Problem("Use a password of 12 to 256 characters.")
@@ -76,12 +89,30 @@ def account(path, name, role, password):
         c.execute("INSERT INTO users(name,password,role) VALUES(?,?,?)", (name, hashed, role))
 
 
+def change_password(path, name, password):
+    if not 12 <= len(password) <= 256:
+        raise Problem("Use a password of 12 to 256 characters.")
+    hashed = generate_password_hash(password)
+    with db(path, True) as c:
+        row = c.execute("SELECT id FROM users WHERE name=?", (name,)).fetchone()
+        if not row:
+            raise Problem("Unknown account.")
+        c.execute("UPDATE users SET password=? WHERE id=?", (hashed, row["id"]))
+        c.execute("DELETE FROM sessions WHERE owner=?", (row["id"],))
+        audit(c, row["id"], "operator changed password")
+
+
 def audit(c, actor, action, lab=None):
-    c.execute("INSERT INTO audit(stamp,actor,action,lab) VALUES(?,?,?,?)", (int(time.time()), actor, action, lab))
+    c.execute(
+        "INSERT INTO audit(stamp,actor,action,lab) VALUES(?,?,?,?)",
+        (int(time.time()), actor, action, lab),
+    )
 
 
 def check_quota(c, owner):
-    recent = c.execute("SELECT count(*) FROM labs WHERE owner=? AND created>?", (owner,int(time.time())-600)).fetchone()[0]
+    recent = c.execute(
+        "SELECT count(*) FROM labs WHERE owner=? AND created>?", (owner, int(time.time()) - 600)
+    ).fetchone()[0]
     if recent >= 12:
         raise Problem("Session limit reached. Try again in ten minutes.")
 
@@ -89,8 +120,10 @@ def check_quota(c, owner):
 def enqueue(c, owner, course):
     now = int(time.time())
     key = secrets.token_hex(16)
-    c.execute("INSERT INTO labs(id,owner,course,state,created,expires) VALUES(?,?,?,'queued',?,?)",
-              (key, owner, course, now, now + TTL))
+    c.execute(
+        "INSERT INTO labs(id,owner,course,state,created,expires) VALUES(?,?,?,'queued',?,?)",
+        (key, owner, course, now, now + TTL),
+    )
     audit(c, owner, "queued", key)
     return key
 
@@ -101,11 +134,23 @@ def start(path, owner, course):
     with db(path, True) as c:
         check_quota(c, owner)
         prerequisite = COURSES[course]["prerequisite"]
-        if prerequisite and not c.execute("SELECT 1 FROM completions WHERE owner=? AND course=?", (owner,prerequisite)).fetchone():
+        if (
+            prerequisite
+            and not c.execute(
+                "SELECT 1 FROM completions WHERE owner=? AND course=?", (owner, prerequisite)
+            ).fetchone()
+        ):
             raise Problem("Complete the foundation exercise first.")
-        if c.execute("SELECT count(*) FROM labs WHERE state IN ('queued','ready','closing')").fetchone()[0] >= LIMIT:
+        if (
+            c.execute(
+                "SELECT count(*) FROM labs WHERE state IN ('queued','ready','closing')"
+            ).fetchone()[0]
+            >= LIMIT
+        ):
             raise Problem("All lab slots are occupied. Try again once a session closes.")
-        if c.execute("SELECT 1 FROM labs WHERE owner=? AND state IN ('queued','ready','closing')", (owner,)).fetchone():
+        if c.execute(
+            "SELECT 1 FROM labs WHERE owner=? AND state IN ('queued','ready','closing')", (owner,)
+        ).fetchone():
             raise Problem("Close your current lab before starting another.")
         return enqueue(c, owner, course)
 
@@ -122,11 +167,15 @@ def submit(path, owner, lab, answer):
         tries = row["tries"] + 1
         correct = hmac.compare_digest(digest, row["answer_hash"])
         reason = "completed" if correct else "attempt limit" if tries >= 3 else ""
-        c.execute("UPDATE labs SET tries=?,state=?,reason=? WHERE id=?",
-                  (tries, "closing" if reason else "ready", reason, lab))
+        c.execute(
+            "UPDATE labs SET tries=?,state=?,reason=? WHERE id=?",
+            (tries, "closing" if reason else "ready", reason, lab),
+        )
         if correct:
-            c.execute("INSERT INTO completions VALUES(?,?,?,?,?,?)",
-                      (owner,row["course"],lab,now,max(0, now-row["created"]),tries))
+            c.execute(
+                "INSERT INTO completions VALUES(?,?,?,?,?,?)",
+                (owner, row["course"], lab, now, max(0, now - row["created"]), tries),
+            )
         audit(c, owner, reason or "attempt", lab)
         return correct
 
@@ -134,18 +183,22 @@ def submit(path, owner, lab, answer):
 def close(path, actor, role, lab):
     with db(path, True) as c:
         row = c.execute("SELECT owner,state FROM labs WHERE id=?", (lab,)).fetchone()
-        if not row or (row["owner"] != actor and role not in ("admin","instructor")):
+        if not row or (row["owner"] != actor and role not in ("admin", "instructor")):
             raise Problem("Lab unavailable.")
-        if row["state"] in ("queued","ready"):
-            c.execute("UPDATE labs SET state='closing',reason='closed by operator' WHERE id=?", (lab,))
+        if row["state"] in ("queued", "ready"):
+            c.execute(
+                "UPDATE labs SET state='closing',reason='closed by operator' WHERE id=?", (lab,)
+            )
             audit(c, actor, "close requested", lab)
 
 
 def reset(path, owner, lab):
     with db(path, True) as c:
         check_quota(c, owner)
-        n = c.execute("UPDATE labs SET state='closing',reason='reset requested' WHERE id=? AND owner=? AND state IN ('queued','ready') AND expires>?",
-                      (lab,owner,int(time.time()))).rowcount
+        n = c.execute(
+            "UPDATE labs SET state='closing',reason='reset requested' WHERE id=? AND owner=? AND state IN ('queued','ready') AND expires>?",
+            (lab, owner, int(time.time())),
+        ).rowcount
         if not n:
             raise Problem("This session cannot be reset.")
         audit(c, owner, "reset requested", lab)

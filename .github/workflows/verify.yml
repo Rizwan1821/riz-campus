@@ -45,3 +45,10 @@ jobs:
           docker build -t r1-arena-lab:ci lab
           image=$(docker image inspect --format '{{.Id}}' r1-arena-lab:ci)
           python -m scripts.docker_check --image "$image"
+      - name: Grade a real Docker exercise from Chromium
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+          image=$(docker image inspect --format '{{.Id}}' r1-arena-lab:ci)
+          python -m scripts.browser_check --image "$image"

@@ -1,0 +1,9 @@
+# R1 Arena security
+
+Run only the bundled defensive evidence exercises. Students choose a course and submit an evidence ID. Administrators cannot supply a Dockerfile, shell command, mount, URL or image through the browser. Normalized submissions are compared with a digest in constant time. Single-use grading and three attempts limit guessing in a session. Answer IDs are visible in the evidence by design. This is a practice tool, not a proctored exam.
+
+Each container runs as UID/GID 65532 with all capabilities dropped, no-new-privileges, no external network, no published ports, a read-only root and no host bind mounts. A private 4 MiB tmpfs holds its packet. The worker sets CPU, memory, swap, process, file descriptor and shared memory limits and disables the Docker log driver. The real-engine CI job inspects these settings, the effective capability set, no-new-privileges and seccomp status. Docker containers share a host kernel. The service does not support learner-controlled code or intentionally vulnerable network services. Do not use it for hostile multi-tenant workloads.
+
+The Docker socket grants substantial host control. Keep it outside the portal and labs. Use a dedicated daemon on a patched Linux host. Protect the SQLite directory, backup copies and operator image selection. Use a fresh local database for each installation. The product supports local accounts, scrypt password hashes, eight-hour revocable sessions, request-size limits, CSRF tokens, strict cookie policy, a sign-in attempt budget and role-scoped controls. MFA, automatic backup encryption, external audit anchoring and public hosting are outside this release.
+
+Report suspected defects privately to the repository maintainer. Include the release, environment and a minimal synthetic description. Omit private accounts, authentication material and learner evidence.

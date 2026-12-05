@@ -1,4 +1,5 @@
 """Narrow local Docker provisioner. No HTTP listener, shell or student-specified commands."""
+
 import argparse
 import fcntl
 import json
@@ -23,9 +24,13 @@ class EngineError(RuntimeError):
 class Engine:
     def __init__(self, image, scope):
         if not IMAGE.fullmatch(image) or not re.fullmatch(r"[a-z0-9]{1,24}", scope):
-            raise ValueError("Supply a local sha256 image ID and an alphanumeric installation scope.")
+            raise ValueError(
+                "Supply a local sha256 image ID and an alphanumeric installation scope."
+            )
         self.image, self.scope = image, scope
-        declared = json.loads(self.command("image", "inspect", "--format", "{{json .Config.Volumes}}", image))
+        declared = json.loads(
+            self.command("image", "inspect", "--format", "{{json .Config.Volumes}}", image)
+        )
         if declared:
             raise ValueError("The lab image must declare zero volumes.")
 
@@ -39,8 +44,15 @@ class Engine:
         return result.stdout.decode().strip()
 
     def inventory(self):
-        rows = self.command("ps", "-a", "--no-trunc", "--filter", "label=org.r1arena.scope="+self.scope,
-                            "--format", '{{.ID}} {{.Label "org.r1arena.lab"}} {{.Image}}')
+        rows = self.command(
+            "ps",
+            "-a",
+            "--no-trunc",
+            "--filter",
+            "label=org.r1arena.scope=" + self.scope,
+            "--format",
+            '{{.ID}} {{.Label "org.r1arena.lab"}} {{.Image}}',
+        )
         managed = {}
         for line in rows.splitlines():
             cid, lab, _ = line.split(" ", 2)
@@ -53,15 +65,38 @@ class Engine:
     def create(self, lab, course):
         if not HEX.fullmatch(lab) or course not in COURSES:
             raise ValueError("Invalid lab definition")
-        output = self.command("run", "-d", "--pull=never", "--restart=no",
-                              "--name", "r1arena-"+self.scope+"-"+lab,
-                              "--label", "org.r1arena.scope="+self.scope, "--label", "org.r1arena.lab="+lab,
-                              "--user", "65532:65532", "--network=none", "--cap-drop=ALL",
-                              "--security-opt=no-new-privileges=true", "--read-only",
-                              "--tmpfs", "/work:rw,nosuid,nodev,noexec,size=4m,uid=65532,gid=65532,mode=0700",
-                              "--cpus=0.25", "--memory=64m", "--memory-swap=64m", "--pids-limit=24",
-                              "--ulimit", "nofile=64:64", "--ulimit", "core=0", "--shm-size=1m",
-                              "--log-driver=none", self.image, course)
+        output = self.command(
+            "run",
+            "-d",
+            "--pull=never",
+            "--restart=no",
+            "--name",
+            "r1arena-" + self.scope + "-" + lab,
+            "--label",
+            "org.r1arena.scope=" + self.scope,
+            "--label",
+            "org.r1arena.lab=" + lab,
+            "--user",
+            "65532:65532",
+            "--network=none",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges=true",
+            "--read-only",
+            "--tmpfs",
+            "/work:rw,nosuid,nodev,noexec,size=4m,uid=65532,gid=65532,mode=0700",
+            "--cpus=0.25",
+            "--memory=64m",
+            "--memory-swap=64m",
+            "--pids-limit=24",
+            "--ulimit",
+            "nofile=64:64",
+            "--ulimit",
+            "core=0",
+            "--shm-size=1m",
+            "--log-driver=none",
+            self.image,
+            course,
+        )
         if not CONTAINER.fullmatch(output):
             raise EngineError("Invalid container ID")
         return output
@@ -71,11 +106,20 @@ class Engine:
             raise ValueError("Invalid container ID")
         if self.command("inspect", "--format", "{{.Image}}", cid) != self.image:
             raise EngineError("Image identity mismatch")
-        packet = json.loads(self.command("exec", "--user", "65532:65532", cid, "python", "-IB", "/lab/runner.py", "read"))
-        if (not isinstance(packet, dict) or set(packet) != {"prompt", "evidence", "answer_hash"}
-                or not isinstance(packet["prompt"], str) or not 1 <= len(packet["prompt"]) <= 500
-                or not isinstance(packet["evidence"], str) or not 1 <= len(packet["evidence"]) <= 8192
-                or not re.fullmatch(r"[0-9a-f]{64}", packet["answer_hash"])):
+        packet = json.loads(
+            self.command(
+                "exec", "--user", "65532:65532", cid, "python", "-IB", "/lab/runner.py", "read"
+            )
+        )
+        if (
+            not isinstance(packet, dict)
+            or set(packet) != {"prompt", "evidence", "answer_hash"}
+            or not isinstance(packet["prompt"], str)
+            or not 1 <= len(packet["prompt"]) <= 500
+            or not isinstance(packet["evidence"], str)
+            or not 1 <= len(packet["evidence"]) <= 8192
+            or not re.fullmatch(r"[0-9a-f]{64}", packet["answer_hash"])
+        ):
             raise ValueError("Invalid evidence packet")
         return packet
 
@@ -94,8 +138,13 @@ def tick(path, engine):
     managed = engine.inventory()
     now = int(time.time())
     with db(path, True) as c:
-        c.execute("UPDATE labs SET state='closing',reason='expired' WHERE state IN ('queued','ready') AND expires<=?", (now,))
-        rows = c.execute("SELECT id,state,course,created FROM labs WHERE state IN ('queued','ready','closing') ORDER BY created,id").fetchall()
+        c.execute(
+            "UPDATE labs SET state='closing',reason='expired' WHERE state IN ('queued','ready') AND expires<=?",
+            (now,),
+        )
+        rows = c.execute(
+            "SELECT id,state,course,created FROM labs WHERE state IN ('queued','ready','closing') ORDER BY created,id"
+        ).fetchall()
     live = {r["id"] for r in rows}
     for lab in managed.keys() - live:
         engine.remove(managed[lab])
@@ -106,10 +155,15 @@ def tick(path, engine):
             if cid:
                 engine.remove(cid)
             with db(path, True) as c:
-                old = c.execute("SELECT owner,reason FROM labs WHERE id=? AND state='closing'", (lab,)).fetchone()
-                c.execute("UPDATE labs SET state='closed',prompt=NULL,evidence=NULL,answer_hash=NULL WHERE id=? AND state='closing'", (lab,))
+                old = c.execute(
+                    "SELECT owner,reason FROM labs WHERE id=? AND state='closing'", (lab,)
+                ).fetchone()
+                c.execute(
+                    "UPDATE labs SET state='closed',prompt=NULL,evidence=NULL,answer_hash=NULL WHERE id=? AND state='closing'",
+                    (lab,),
+                )
                 if old and old["reason"] == "reset requested" and course in COURSES:
-                    enqueue(c,old["owner"],course)
+                    enqueue(c, old["owner"], course)
             continue
         try:
             if not HEX.fullmatch(lab) or course not in COURSES:
@@ -125,15 +179,26 @@ def tick(path, engine):
                 managed[lab] = cid
             packet = engine.packet(cid)
             with db(path, True) as c:
-                changed = c.execute("UPDATE labs SET state='ready',prompt=?,evidence=?,answer_hash=? WHERE id=? AND state='queued' AND expires>?",
-                                    (packet["prompt"],packet["evidence"],packet["answer_hash"],lab,int(time.time()))).rowcount
+                changed = c.execute(
+                    "UPDATE labs SET state='ready',prompt=?,evidence=?,answer_hash=? WHERE id=? AND state='queued' AND expires>?",
+                    (
+                        packet["prompt"],
+                        packet["evidence"],
+                        packet["answer_hash"],
+                        lab,
+                        int(time.time()),
+                    ),
+                ).rowcount
                 if changed:
                     audit(c, None, "ready", lab)
         except (EngineError, ValueError, TypeError):
             # A container can appear before its private packet is complete. Retry without creating duplicates.
             if int(time.time()) - created >= 30 or state == "ready":
                 with db(path, True) as c:
-                    c.execute("UPDATE labs SET state='closing',reason='provisioning failed' WHERE id=? AND state IN ('queued','ready')", (lab,))
+                    c.execute(
+                        "UPDATE labs SET state='closing',reason='provisioning failed' WHERE id=? AND state IN ('queued','ready')",
+                        (lab,),
+                    )
     with db(path, True) as c:
         c.execute("INSERT OR REPLACE INTO config VALUES('worker_seen',?)", (str(int(time.time())),))
 
@@ -142,9 +207,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--image", required=True)
-    parser.add_argument("--scope", required=True, help="Unique stable installation name on this Docker daemon")
+    parser.add_argument(
+        "--group-state",
+        action="store_true",
+        help="Allow the private shared service group to write SQLite journals.",
+    )
+    parser.add_argument(
+        "--scope", required=True, help="Unique stable installation name on this Docker daemon"
+    )
     args = parser.parse_args()
-    os.umask(0o077)
+    os.umask(0o007 if args.group_state else 0o077)
     initialize(args.db)
     with open(str(args.db.resolve()) + ".worker.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -153,7 +225,9 @@ def main():
             try:
                 tick(args.db, engine)
             except EngineError:
-                logging.error("Docker reconciliation unavailable. Check daemon connectivity, permissions and installation scope.")
+                logging.error(
+                    "Docker reconciliation unavailable. Check daemon connectivity, permissions and installation scope."
+                )
             time.sleep(2)
 
 
