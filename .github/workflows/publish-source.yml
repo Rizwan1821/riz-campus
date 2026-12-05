@@ -1,0 +1,31 @@
+name: Publish R1 Arena beta
+on:
+  push:
+    branches: ['release/r1-arena-v0.2.0-beta.1']
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the exact verified revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: a13c401eabffe096507d35ab9059508bfce5a1a1
+          TAG: v0.2.0-beta.1
+        run: |
+          set -euo pipefail
+          ref_sha() { gh api "repos/$GH_REPO/git/ref/$1" --jq .object.sha; }
+          test "$(ref_sha heads/main)" = "$REVISION"
+          test "$(ref_sha tags/riz-campus-archive-v1)" = '064d37d7822125d4565c208fccff7be01af320c4'
+          if ! ref_sha "tags/$TAG" >/dev/null 2>&1; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$REVISION" --silent
+          fi
+          test "$(ref_sha "tags/$TAG")" = "$REVISION"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --target "$REVISION" --prerelease --title 'R1 Arena 0.2.0 beta 1' --notes 'First R1 Arena release. Six randomized defensive investigations, separate Docker provisioning, student progress, instructor analytics and tested offline recovery. Single-host Linux beta, loopback portal. CI tested two real isolated containers, reset and expiry, and Chromium grading. Backups contain plaintext SQLite and need encrypted storage. Start with a fresh database. The RIZ Campus archive remains available at riz-campus-archive-v1.'
+          fi
+          gh release view "$TAG" --json url,tagName,isDraft,isPrerelease
