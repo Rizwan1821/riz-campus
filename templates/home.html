@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}
+<div class="lead"><div><h1>Practice range</h1><p>Start with a foundation exercise. Its completion unlocks the next case in that path.</p></div><div class="meter"><b>{{done|length}} / {{courses|length}}</b><span>exercises completed</span></div></div>
+{% if active %}<aside class="notice">Current session · {{courses[active.course].title}} <a href="/labs/{{active.id}}">Open session →</a></aside>{% endif %}
+{% if not online %}<aside class="notice">Lab worker offline. New sessions will wait for the worker and expire after 15 minutes.</aside>{% endif %}
+{% for path, items in courses.values()|groupby('path') %}<section class="track"><h2>{{path}}</h2><div class="cards">
+{% for c in items %}<article><div class="meta">{{c.level}} <span>{{c.minutes}} min</span></div><h3>{{c.title}}</h3><p>{{c.brief}}</p>
+{% if c.prerequisite and c.prerequisite not in done %}<small>Unlock by completing “{{courses[c.prerequisite].title}}”</small>
+{% elif active %}<small>{{'Completed' if c.id in done else 'Available after your current session'}}</small>
+{% else %}<form action="/labs/start" method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><input name="course" type="hidden" value="{{c.id}}"><button>{{'Practice again' if c.id in done else 'Start lab'}} →</button></form>{% endif %}
+</article>{% endfor %}</div></section>{% endfor %}{% endblock %}

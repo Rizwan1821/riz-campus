@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Practice{% endblock %} · R1 Arena</title><link rel="stylesheet" href="{{url_for('static',filename='arena.css')}}"><script defer src="{{url_for('static',filename='arena.js')}}"></script></head>
+<body><a class="skip" href="#main">Skip to content</a><header><div class="bar"><a class="brand" href="{{url_for('index')}}">R1 <span>ARENA</span></a>
+{% if g.user %}<nav aria-label="Workspace"><a href="/" {% if request.endpoint=='index' %}aria-current="page"{% endif %}>Practice</a><a href="/progress" {% if request.endpoint=='progress' %}aria-current="page"{% endif %}>My progress</a>{% if g.user.role!='student' %}<a href="/control" {% if request.endpoint=='control' %}aria-current="page"{% endif %}>Control room</a>{% endif %}</nav><form method="post" action="/logout"><input type="hidden" name="csrf" value="{{session.csrf}}"><button class="text-btn">Sign out</button></form>{% endif %}
+</div></header><main id="main">{% for msg in get_flashed_messages() %}<p role="status" class="notice">{{msg}}</p>{% endfor %}{% block body %}{% endblock %}</main>
+<footer>R1 Arena <span>Practice. Investigate. Defend.</span></footer></body></html>

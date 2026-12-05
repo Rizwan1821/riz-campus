@@ -1,0 +1,8 @@
+[
+  {"id":"mode","path":"Systems","title":"The private export","level":"Foundation","minutes":5,"prerequisite":null,"brief":"Read a Linux mode listing and identify a private file owned by the reporting account."},
+  {"id":"dns","path":"Systems","title":"Follow the DNS record","level":"Applied","minutes":7,"prerequisite":"mode","brief":"Trace an alias through a synthetic DNS zone and identify the destination address."},
+  {"id":"headers","path":"Application review","title":"The framing policy","level":"Foundation","minutes":6,"prerequisite":null,"brief":"Compare HTTP response headers against a documented anti-framing policy."},
+  {"id":"access","path":"Application review","title":"Review the approval","level":"Applied","minutes":8,"prerequisite":"headers","brief":"Reconcile a request audit with the service's role policy and identify an incorrect grant."},
+  {"id":"hash","path":"Investigation","title":"Match an evidence copy","level":"Foundation","minutes":5,"prerequisite":null,"brief":"Compare SHA-256 digests and identify the copy matching a trusted acquisition manifest."},
+  {"id":"soc","path":"Investigation","title":"Reconstruct the sign-in","level":"Applied","minutes":9,"prerequisite":"hash","brief":"Order synthetic authentication events and identify the sign-in meeting the escalation rule."}
+]

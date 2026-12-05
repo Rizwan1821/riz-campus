@@ -12,3 +12,6 @@ Thumbs.db
 *.pem
 backup-passphrase
 .ruff_cache/
+private/
+.coverage*
+*.worker.lock

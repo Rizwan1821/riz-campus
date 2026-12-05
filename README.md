@@ -1,22 +1,49 @@
-# RIZ Campus
+# R1 Arena
+**Practice. Investigate. Defend.**
 
-RIZ Campus builds a daily schedule around a cohort timetable and each student's private backlog exams. When a student asks for study time, proposed half-hour blocks appear in the same agenda as published events, with unscheduled work reported above the calendar.
+R1 Arena is a self-hosted defensive training range for Linux. Each learner opens a private, short-lived container, examines a randomized synthetic evidence packet and submits its matching evidence ID. Three learning paths cover six exercises. The application records completions, elapsed time and attempts. Instructors can close sessions and review class outcomes. Administrators can also create accounts.
 
-![A student schedule with proposed study blocks from the running planner](screenshots/desktop.png)
+## Run a private range
 
-## Schedule a topic
-
-Run these commands inside a Python 3.12 virtual environment:
+Use Python 3.12, a Linux Docker Engine with cgroup CPU, memory and PID limiting, and two local processes. Set up a virtual environment and run the following from the repository root.
 
 ```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
 python -m pip install -r requirements.lock
-python run.py --demo --port 8783
+python run.py account operator admin
+python run.py account learner student
+python run.py serve
 ```
 
-1. Open the printed **student-a** link and switch to **Study planner**.
-2. Choose a start date and select **Find free study time**. The Schedule view places the seeded topic around existing events. Proposed blocks have a dashed marker and stay in the current browser session.
-3. Open **student-b** in a separate tab to verify the other student's private exam is absent. In the faculty tab, publish a class or assignment and refresh the relevant student view.
+Both account commands prompt for a new password. The web portal listens only on 127.0.0.1. Open **http://127.0.0.1:8783**. In another terminal with the same environment activated, build the bundled image and start the worker.
 
-**Submissions** handles PDF and PPTX uploads and shows a content-hash receipt. **Schedule** contains the event editor, export preferences and the ICS download. The export includes stored events selected by type. Study suggestions are a preview until the student schedules them independently.
+```sh
+docker build -t r1-arena-lab:local lab
+image=$(docker image inspect --format '{{.Id}}' r1-arena-lab:local)
+python -m arena.worker --db private/arena.sqlite3 --image "$image" --scope arena1
+```
 
-The server stores one cohort, fixed demo roles and file submissions in local SQLite. Each printed link grants its role. Keep links private and keep the server on loopback. This version has no ERP sync or sign-in service. [Deployment](docs/deployment.md) · [Tests](docs/testing.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md)
+Choose a unique, stable scope per installation on a Docker daemon. The worker accepts only a local immutable image ID. Configure separate OS service accounts for a permanent installation. Give Docker access only to the worker. [Deployment and recovery](docs/deployment.md)
+
+## Try one investigation
+
+1. Sign in as the learner and open **The private export** under Systems. The worker provisions the evidence and the queue page refreshes automatically.
+2. Find the row owned by `report` with permissions `-rw-------`. Submit its 12-character file ID. **My progress** records the result and unlocks the DNS exercise.
+3. Start a new lab, select **Reset lab** and reopen the replacement from the practice range. The worker removes the old container and generates fresh evidence. A session expires after 15 minutes. Three incorrect IDs end the attempt.
+4. Sign in as an instructor or administrator and open **Control room** to see results from actual completed sessions.
+
+![R1 Arena practice range with synthetic training exercises](screenshots/desktop.png)
+
+Linux and DNS exercises, web-header review, approval policy, evidence hashing and authentication timelines use controlled synthetic data. These exercises provide guided investigations. The learner interface offers no shell, target URL, code upload or arbitrary Docker options. The web application and lab containers receive no Docker socket. Containers have no external network or published ports.
+
+## Verify and learn
+
+```sh
+python -m unittest discover -s tests -v
+python -m scripts.docker_check --image "$image"
+```
+
+The second command uses a disposable database and a unique Docker scope. It checks two concurrent labs, isolation settings, kernel restrictions, grading, reset, expiry and cleanup. [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Learning guide](LEARNING.md) · [Security](SECURITY.md)
+
+The original RIZ Campus application is recoverable on branch `archive/riz-campus` and tag `riz-campus-archive-v1` at `064d37d`. Its private databases have a separate schema. R1 Arena uses a fresh database. The project has no runtime links to other portfolio applications. MIT licensed. [Licence](LICENSE)

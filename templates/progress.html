@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}My progress{% endblock %}{% block body %}
+<h1>My progress</h1><p>Completion history for {{g.user.name}}. Elapsed time includes provisioning.</p>
+{% if history %}<div class="table"><table><caption>Completed sessions</caption><thead><tr><th>Exercise</th><th>Finished (UTC)</th><th>Seconds</th><th>Attempts</th></tr></thead><tbody>{% for r in history %}<tr><td>{{courses[r.course].title}}</td><td>{{r.finished|utc}}</td><td>{{r.seconds}}</td><td>{{r.tries}}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="notice">Your first completed exercise will appear here.</p><a href="/">Find an exercise →</a>{% endif %}{% endblock %}

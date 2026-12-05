@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}{% block body %}
+<section class="entry"><div><h1>Practice.<br>Investigate.<br><em>Defend.</em></h1><p>Work through defensive cases in your own private lab.</p></div>
+<form class="panel" action="/login" method="post"><h2>Sign in to Arena</h2>{% if error %}<p role="alert">{{error}}</p>{% endif %}
+<input type="hidden" name="csrf" value="{{session.csrf}}"><label>Account name<input name="name" autocomplete="username" maxlength="48" required></label><label>Password<input name="password" autocomplete="current-password" type="password" maxlength="256" required></label><button class="primary">Sign in</button></form></section>{% endblock %}
