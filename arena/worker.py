@@ -55,11 +55,13 @@ class Engine:
         )
         managed = {}
         for line in rows.splitlines():
-            cid, lab, _ = line.split(" ", 2)
-            if CONTAINER.fullmatch(cid) and HEX.fullmatch(lab):
-                if lab in managed:
-                    raise EngineError("Duplicate lab label in installation scope")
-                managed[lab] = cid
+            fields = line.split(" ", 2)
+            if len(fields) != 3 or not CONTAINER.fullmatch(fields[0]) or not HEX.fullmatch(fields[1]):
+                raise EngineError("Invalid container inventory in installation scope")
+            cid, lab, _ = fields
+            if lab in managed:
+                raise EngineError("Duplicate lab label in installation scope")
+            managed[lab] = cid
         return managed
 
     def create(self, lab, course):
@@ -146,14 +148,27 @@ def tick(path, engine):
             "SELECT id,state,course,created FROM labs WHERE state IN ('queued','ready','closing') ORDER BY created,id"
         ).fetchall()
     live = {r["id"] for r in rows}
+    # Keep failed removals in the capacity calculation. Retry on the next inventory.
+    pending = False
+
+    def discard(key):
+        nonlocal pending
+        try:
+            engine.remove(managed[key])
+        except EngineError:
+            pending = True
+            return False
+        del managed[key]
+        return True
+
     for lab in managed.keys() - live:
-        engine.remove(managed[lab])
+        discard(lab)
     for row in rows:
         lab, state, course, created = row
         cid = managed.get(lab)
         if state == "closing":
-            if cid:
-                engine.remove(cid)
+            if cid and not discard(lab):
+                continue
             with db(path, True) as c:
                 old = c.execute(
                     "SELECT owner,reason FROM labs WHERE id=? AND state='closing'", (lab,)
@@ -199,6 +214,8 @@ def tick(path, engine):
                         "UPDATE labs SET state='closing',reason='provisioning failed' WHERE id=? AND state IN ('queued','ready')",
                         (lab,),
                     )
+    if pending:
+        raise EngineError("Lab cleanup pending")
     with db(path, True) as c:
         c.execute("INSERT OR REPLACE INTO config VALUES('worker_seen',?)", (str(int(time.time())),))
 
