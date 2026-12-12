@@ -145,6 +145,45 @@ class Arena(unittest.TestCase):
         tick(self.path, self.engine)
         self.assertEqual(self.state(key)["state"], "closing")
 
+    def test_stuck_cleanup_does_not_block_other_learners_or_reset_early(self):
+        first = store.start(self.path, 1, "mode")
+        tick(self.path, self.engine)
+        store.reset(self.path, 1, first)
+        second = store.start(self.path, 2, "headers")
+        with store.db(self.path, True) as c:
+            c.execute("UPDATE labs SET created=created-1 WHERE id=?", (first,))
+        with patch.object(self.engine, "remove", side_effect=EngineError("busy")):
+            self.assertRaises(EngineError, tick, self.path, self.engine)
+        self.assertEqual(self.state(first)["state"], "closing")
+        self.assertEqual(self.state(second)["state"], "ready")
+        self.assertIn(first, self.engine.live)
+        tick(self.path, self.engine)
+        self.assertEqual(self.state(first)["state"], "closed")
+        self.assertNotIn(first, self.engine.live)
+        with store.db(self.path) as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM labs WHERE state='queued'").fetchone()[0], 1)
+
+    def test_stuck_orphan_cannot_starve_expired_lab_cleanup(self):
+        key = store.start(self.path, 1, "mode")
+        tick(self.path, self.engine)
+        orphan = self.engine.create(secrets.token_hex(16), "mode")
+        remove = self.engine.remove
+
+        def selective(cid):
+            if cid == orphan:
+                raise EngineError("busy")
+            remove(cid)
+
+        with patch.object(self.engine, "remove", side_effect=selective), patch(
+            "time.time", return_value=time.time() + 1000
+        ):
+            self.assertRaises(EngineError, tick, self.path, self.engine)
+        self.assertEqual(self.state(key)["state"], "closed")
+        self.assertIsNone(self.state(key)["answer_hash"])
+        self.assertEqual(list(self.engine.live.values()), [orphan])
+        tick(self.path, self.engine)
+        self.assertFalse(self.engine.live)
+
     def test_atomic_capacity_and_validation(self):
         self.assertRaises(store.Problem, store.account, self.path, "space name", "student", "x")
         self.assertRaises(store.Problem, store.account, self.path, "ok", "admin", "short")
@@ -264,6 +303,9 @@ class DockerContract(unittest.TestCase):
             self.assertEqual(engine.inventory(), {"a" * 32: cid})
             run.return_value += "\n" + run.return_value
             self.assertRaises(EngineError, engine.inventory)
+            for malformed in ("short", cid + " invalid image", "bad " + "a" * 32 + " image"):
+                run.return_value = malformed
+                self.assertRaises(EngineError, engine.inventory)
             for method in (engine.remove, engine.running, engine.packet):
                 self.assertRaises(ValueError, method, "arbitrary")
             run.side_effect = ["unexpected"]

@@ -1,7 +1,7 @@
 # R1 Arena
 **Practice. Investigate. Defend.**
 
-R1 Arena is a self-hosted defensive training range for Linux. Each learner opens a private, short-lived container, examines a randomized synthetic evidence packet and submits its matching evidence ID. Three learning paths cover six exercises. The application records completions, elapsed time and attempts. Instructors can close sessions and review class outcomes. Administrators can also create accounts.
+R1 Arena is a self-hosted defensive training range for Linux. Each learner opens a private, short-lived container, examines a randomized synthetic evidence packet and submits its matching evidence ID. Three learning paths cover eleven exercises. The application records completions, elapsed time and attempts. Instructors can close sessions and review class outcomes. Administrators can also create accounts.
 
 ## Run a private range
 
@@ -35,7 +35,7 @@ Choose a unique, stable scope per installation on a Docker daemon. The worker ac
 
 ![R1 Arena practice range with synthetic training exercises](screenshots/desktop.png)
 
-Linux and DNS exercises, web-header review, approval policy, evidence hashing and authentication timelines use controlled synthetic data. These exercises provide guided investigations. The learner interface offers no shell, target URL, code upload or arbitrary Docker options. The web application and lab containers receive no Docker socket. Containers have no external network or published ports.
+The exercises use synthetic data for file and DNS review, traffic analysis, service configuration, web headers, SQLite parameter binding, approval policy, evidence hashing, forensic timelines, sign-in triage and incident reporting. These exercises provide guided investigations. The learner interface offers no shell, target URL, code upload or arbitrary Docker options. The web application and lab containers receive no Docker socket. Containers have no external network or published ports.
 
 ## Verify and learn
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block body %}
-<div class="lead"><div><h1>Practice range</h1><p>Start with a foundation exercise. Its completion unlocks the next case in that path.</p></div><div class="meter"><b>{{done|length}} / {{courses|length}}</b><span>exercises completed</span></div></div>
+<div class="lead"><div><h1>Practice range</h1><p>Start with a foundation exercise. Each locked case lists the exercise you need to complete first.</p></div><div class="meter"><b>{{done|length}} / {{courses|length}}</b><span>exercises completed</span></div></div>
 {% if active %}<aside class="notice">Current session · {{courses[active.course].title}} <a href="/labs/{{active.id}}">Open session →</a></aside>{% endif %}
 {% if not online %}<aside class="notice">Lab worker offline. New sessions will wait for the worker and expire after 15 minutes.</aside>{% endif %}
 {% for path, items in courses.values()|groupby('path') %}<section class="track"><h2>{{path}}</h2><div class="cards">

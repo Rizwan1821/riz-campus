@@ -140,7 +140,7 @@ def start(path, owner, course):
                 "SELECT 1 FROM completions WHERE owner=? AND course=?", (owner, prerequisite)
             ).fetchone()
         ):
-            raise Problem("Complete the foundation exercise first.")
+            raise Problem("Complete the prerequisite exercise first.")
         if (
             c.execute(
                 "SELECT count(*) FROM labs WHERE state IN ('queued','ready','closing')"
