@@ -5,7 +5,7 @@ The Flask portal serves HTML through Waitress on loopback. SQLite serializes adm
 | Boundary | Accepted input | Result |
 | --- | --- | --- |
 | Browser → portal | Signed session cookie, per-session CSRF token and bounded form fields | Role and ownership checked in the portal. The result page excludes the stored answer digest. |
-| Portal → ledger | Course from the six bundled definitions and authenticated account ID | One active lab per learner, 12 active labs per installation and at most 12 new sessions per learner in ten minutes. |
+| Portal → ledger | Course from the bundled catalogue and authenticated account ID | One active lab per learner, 12 active labs per installation and at most 12 new sessions per learner in ten minutes. |
 | Worker → Docker | Fixed image ID, configured installation scope, validated random lab ID and allowlisted course | Detached non-root container. Commands use fixed argument arrays. No uploaded definitions, published ports or host mounts. |
 | Worker → portal | Bounded prompt, evidence and answer digest | The portal presents an escaped evidence packet. The worker records a heartbeat after successful reconciliation. |
 
